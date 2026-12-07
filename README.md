@@ -16,6 +16,8 @@ DTSIM is a forensic software overlay for sites that already run separate video a
 
 ### The concept body: the DIT (hardware, not built)
 
+[▶ Open the interactive 3D simulation of the DIT](https://jv7t9.github.io/DTSIM/dit-simulation.html) (opens in your browser; drag to turn it, scan the thumbprint to unlock the dial)
+
 | | |
 |---|---|
 | ![Title](assets/v5/01-title.png) | ![Biometric lock](assets/v5/02-biometric-lock.png) |
@@ -119,6 +121,7 @@ Open [`index.html`](index.html). The original design document: what DTSIM should
    * Forensic workflow design
    * Compliance and security considerations
    * Place within Site Security OPS (OPS-Access)
+* `dit-simulation.html` — interactive 3D simulation of the DIT concept (not built)
 * `assets/v5/` — stills from the DTSIM v5.0 walkthrough video
 
 The v5.0 source code is private. Nothing here contains customer data, site layouts, credentials or real footage.
