@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DIT — Digital Investigation Tool | DTSIM v5.0 concept simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #090d16;
+      color: #e2e8f0;
+      font-family: 'Michroma', sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    #viewport {
+      flex: 1;
+      width: 100%;
+      position: relative;
+    }
+    .hud-top {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(9, 13, 22, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      backdrop-filter: blur(8px);
+      padding: 12px 16px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .hud-top h1 {
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .hud-top p {
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+    }
+    .controls {
+      background: #0d1320;
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+      z-index: 10;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      min-width: 260px;
+    }
+    label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #00ffff;
+      cursor: pointer;
+    }
+    input[type="range"]:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .readout {
+      font-size: 11px;
+      color: #ef4444;
+      min-width: 195px;
+      text-align: right;
+    }
+    .readout.unlocked {
+      color: #00ffff;
+    }
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #e2e8f0;
+      font-family: 'Michroma', sans-serif;
+      padding: 7px 12px;
+      font-size: 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    button:hover {
+      background: rgba(0, 255, 255, 0.2);
+      border-color: #00ffff;
+    }
+    button.active {
+      background: rgba(0, 255, 255, 0.25);
+      border-color: #00ffff;
+      color: #00ffff;
+    }
+    button.scan-btn {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    button.scan-btn:hover {
+      border-color: #00ffff;
+      background: rgba(0, 255, 255, 0.22);
+      color: #00ffff;
+    }
+    button.scan-btn.verified {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div class="hud-top">
+      <h1>DIT — Digital Investigation Tool</h1>
+      <p><strong>CONCEPT MODEL v5.0 // 3D simulation, not built // 1TB (50 × 20 × 10 mm) are design targets</strong></p>
+      <p>Drag to orbit &bull; Scroll to zoom &bull; Scan bottom thumbprint to unlock rear dial</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label for="twistSlider">Rear Dial Twist:</label>
+      <input type="range" id="twistSlider" min="0" max="180" value="0" step="1" disabled />
+      <span class="readout" id="angleReadout">0° (LOCKED)</span>
+    </div>
+    <div class="btn-group">
+      <button id="btnScanThumb" class="scan-btn">Scan Thumbprint</button>
+      <button id="btnPreset0">0° Closed</button>
+      <button id="btnPreset90">90° Mid</button>
+      <button id="btnPreset180">180° Deployed</button>
+      <button id="btnFlip">Flip Top / Bottom</button>
+      <button id="btnXray" class="active">X-Ray Shell: ON</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+
+    const camera = new THREE.PerspectiveCamera(38, container.clientWidth / container.clientHeight, 0.5, 500);
+    camera.position.set(52, 26, 36);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(8, 0, 0);
+    controls.enableDamping = true;
+
+    // Studio Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(45, 60, 50);
+    scene.add(keyLight);
+    const frontFillLight = new THREE.DirectionalLight(0xe0f2fe, 1.3);
+    frontFillLight.position.set(65, 10, 20);
+    scene.add(frontFillLight);
+    const bottomRimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
+    bottomRimLight.position.set(-40, -50, -35);
+    scene.add(bottomRimLight);
+
+    // Subtle Grid Reference
+    const grid = new THREE.GridHelper(120, 24, 0x1e293b, 0x0f172a);
+    grid.position.y = -14;
+    scene.add(grid);
+
+    // Generate Michroma laser-etched texture once font is loaded
+    const brandCanvas = document.createElement('canvas');
+    brandCanvas.width = 1024;
+    brandCanvas.height = 384;
+    const brandTexture = new THREE.CanvasTexture(brandCanvas);
+    brandTexture.anisotropy = 4;
+
+    function drawBrandBadge() {
+      const ctx = brandCanvas.getContext('2d');
+      ctx.clearRect(0, 0, brandCanvas.width, brandCanvas.height);
+
+      ctx.strokeStyle = 'rgba(0, 255, 255, 0.55)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(36, 44, brandCanvas.width - 72, brandCanvas.height - 88);
+
+      ctx.fillStyle = '#00ffff';
+      ctx.fillRect(36, 44, 28, 12);
+      ctx.fillRect(brandCanvas.width - 64, brandCanvas.height - 56, 28, 12);
+
+      ctx.font = '400 132px "Michroma", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#e0f7fa';
+      ctx.fillText('DTSIM', brandCanvas.width / 2, brandCanvas.height / 2 - 18);
+
+      ctx.font = '400 24px "Michroma", sans-serif';
+      ctx.letterSpacing = '3px';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('SOFTWARE OVERLAY TECH', brandCanvas.width / 2, brandCanvas.height / 2 + 96);
+
+      brandTexture.needsUpdate = true;
+    }
+
+    drawBrandBadge();
+    document.fonts.ready.then(() => {
+      drawBrandBadge();
+    });
+
+    const brandMat = new THREE.MeshBasicMaterial({
+      map: brandTexture,
+      transparent: true,
+      depthWrite: false
+    });
+
+    // ========== BOTTOM THUMBPRINT SCREEN READER TEXTURE ==========
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 768;
+    thumbCanvas.height = 384;
+    const thumbTexture = new THREE.CanvasTexture(thumbCanvas);
+    thumbTexture.anisotropy = 4;
+
+    // Offscreen procedural thumbprint ridge graphic
+    const printOffscreen = document.createElement('canvas');
+    printOffscreen.width = 260;
+    printOffscreen.height = 300;
+    (function renderFingerprintGraphic() {
+      const pctx = printOffscreen.getContext('2d');
+      const cx = 130, cy = 152;
+      pctx.lineCap = 'round';
+      pctx.lineWidth = 4.2;
+
+      for (let i = 0; i < 13; i++) {
+        const rx = 14 + i * 8.2;
+        const ry = 22 + i * 10.2;
+        pctx.beginPath();
+        const start1 = -Math.PI * 0.85 + (i % 3) * 0.14;
+        const end1 = Math.PI * 0.42 - (i % 2) * 0.18;
+        pctx.ellipse(cx, cy, rx, ry, -0.12, start1, end1);
+        pctx.stroke();
+
+        pctx.beginPath();
+        const start2 = end1 + 0.24;
+        const end2 = start1 + Math.PI * 1.82;
+        pctx.ellipse(cx, cy, rx, ry, -0.12, start2, end2);
+        pctx.stroke();
+      }
+    })();
+
+    let biometricState = 'LOCKED'; // 'LOCKED' | 'SCANNING' | 'UNLOCKED'
+    let scanProgress = 0; // 0..1 line swipe position
+
+    function drawThumbScreen() {
+      const ctx = thumbCanvas.getContext('2d');
+      const W = thumbCanvas.width;
+      const H = thumbCanvas.height;
+
+      // Dark glass screen backing
+      ctx.fillStyle = '#050912';
+      ctx.fillRect(0, 0, W, H);
+
+      const accent =
+        biometricState === 'UNLOCKED' ? '#10b981' :
+        biometricState === 'SCANNING' ? '#00ffff' : '#ef4444';
+
+      // Outer screen bezel
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(14, 14, W - 28, H - 28);
+
+      // Left sensor pad frame
+      const padX = 56, padY = 42, padW = 240, padH = 300;
+      ctx.fillStyle = '#09111e';
+      ctx.fillRect(padX, padY, padW, padH);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(padX, padY, padW, padH);
+
+      // Tint thumbprint graphic according to state
+      const tinted = document.createElement('canvas');
+      tinted.width = printOffscreen.width;
+      tinted.height = printOffscreen.height;
+      const tctx = tinted.getContext('2d');
+      tctx.drawImage(printOffscreen, 0, 0);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle =
+        biometricState === 'UNLOCKED' ? '#34d399' :
+        biometricState === 'SCANNING' ? '#38bdf8' : '#f87171';
+      tctx.fillRect(0, 0, tinted.width, tinted.height);
+
+      ctx.globalAlpha = biometricState === 'LOCKED' ? 0.65 : 0.95;
+      ctx.drawImage(tinted, padX - 10, padY, padW + 20, padH);
+      ctx.globalAlpha = 1.0;
+
+      // Animated laser line swipe across the thumbprint
+      if (biometricState === 'SCANNING') {
+        const lineY = padY + scanProgress * padH;
+
+        const grad = ctx.createLinearGradient(0, Math.max(padY, lineY - 52), 0, lineY);
+        grad.addColorStop(0, 'rgba(0, 255, 255, 0)');
+        grad.addColorStop(1, 'rgba(0, 255, 255, 0.38)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(padX + 2, Math.max(padY + 2, lineY - 52), padW - 4, Math.min(52, lineY - padY));
+
+        ctx.strokeStyle = '#00ffff';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(padX - 6, lineY);
+        ctx.lineTo(padX + padW + 6, lineY);
+        ctx.stroke();
+      }
+
+      // Corner reticle ticks on sensor pad
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 5;
+      const c = 18;
+      ctx.beginPath(); ctx.moveTo(padX, padY + c); ctx.lineTo(padX, padY); ctx.lineTo(padX + c, padY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padX + padW - c, padY); ctx.lineTo(padX + padW, padY); ctx.lineTo(padX + padW, padY + c); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padX, padY + padH - c); ctx.lineTo(padX, padY + padH); ctx.lineTo(padX + c, padY + padH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padX + padW - c, padY + padH); ctx.lineTo(padX + padW, padY + padH); ctx.lineTo(padX + padW, padY + padH - c); ctx.stroke();
+
+      // Right-side status readout
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '400 20px "Michroma", sans-serif';
+      ctx.fillText('BIOMETRIC LOCK', 336, 92);
+
+      ctx.fillStyle = accent;
+      ctx.font = '400 32px "Michroma", sans-serif';
+      const statusText =
+        biometricState === 'UNLOCKED' ? 'MATCHED' :
+        biometricState === 'SCANNING' ? 'READING...' : 'LOCKED';
+      ctx.fillText(statusText, 336, 152);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '400 17px "Michroma", sans-serif';
+      const subText =
+        biometricState === 'UNLOCKED' ? 'DIAL PIN RETRACTED' :
+        biometricState === 'SCANNING' ? `SCANNING ${Math.round(scanProgress * 100)}%` : 'SCAN THUMB TO UNLOCK';
+      ctx.fillText(subText, 336, 212);
+
+      // Dual 5V magnetic pogo charging contacts + LiPo indicator
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(365, 294, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(410, 294, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '400 14px "Michroma", sans-serif';
+      ctx.fillText('5V POGO + LiPo', 436, 295);
+
+      thumbTexture.needsUpdate = true;
+    }
+
+    drawThumbScreen();
+    document.fonts.ready.then(() => {
+      drawThumbScreen();
+    });
+
+    const thumbScreenMat = new THREE.MeshBasicMaterial({
+      map: thumbTexture
+    });
+
+    // ========== MATERIALS ==========
+    const tealShellMat = new THREE.MeshStandardMaterial({
+      color: 0x0f4c5c, metalness: 0.78, roughness: 0.26,
+      transparent: true, opacity: 0.35, depthWrite: false
+    });
+    const dialMat = new THREE.MeshStandardMaterial({
+      color: 0x145e70, metalness: 0.82, roughness: 0.22
+    });
+    const pcbMat = new THREE.MeshStandardMaterial({
+      color: 0x0a2f28, roughness: 0.55, metalness: 0.15
+    });
+    const copperMat = new THREE.MeshStandardMaterial({
+      color: 0xb87333, metalness: 0.85, roughness: 0.35
+    });
+    const chipBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x111827, roughness: 0.42, metalness: 0.4
+    });
+    const chipMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1f2b, roughness: 0.38, metalness: 0.55
+    });
+    const usbSteelMat = new THREE.MeshStandardMaterial({
+      color: 0xd8dee9, metalness: 0.94, roughness: 0.16
+    });
+    const usbCollarMat = new THREE.MeshStandardMaterial({
+      color: 0x111827, metalness: 0.25, roughness: 0.65
+    });
+    const usbTongueMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a, roughness: 0.48, metalness: 0.18
+    });
+    const goldPinMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24, metalness: 0.96, roughness: 0.12
+    });
+    const panelMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a4c, metalness: 0.65, roughness: 0.32
+    });
+    const lidMat = new THREE.MeshStandardMaterial({
+      color: 0x0f4c5c, metalness: 0.55, roughness: 0.28
+    });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b, metalness: 0.6, roughness: 0.35
+    });
+    const camMat = new THREE.MeshStandardMaterial({
+      color: 0xa16207, metalness: 0.88, roughness: 0.22
+    });
+
+    // ========== 1. OUTER SHELL ==========
+    const shellGroup = new THREE.Group();
+    const shellShape = new THREE.Shape();
+    const w = 20, h = 10, r = 2.2;
+    shellShape.moveTo(-w/2 + r, -h/2);
+    shellShape.lineTo(w/2 - r, -h/2);
+    shellShape.quadraticCurveTo(w/2, -h/2, w/2, -h/2 + r);
+    shellShape.lineTo(w/2, h/2 - r);
+    shellShape.quadraticCurveTo(w/2, h/2, w/2 - r, h/2);
+    shellShape.lineTo(-w/2 + r, h/2);
+    shellShape.quadraticCurveTo(-w/2, h/2, -w/2, h/2 - r);
+    shellShape.lineTo(-w/2, -h/2 + r);
+    shellShape.quadraticCurveTo(-w/2, -h/2, -w/2 + r, -h/2);
+
+    const shellGeo = new THREE.ExtrudeGeometry(shellShape, {
+      depth: 44, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.4, bevelSegments: 3
+    });
+    shellGeo.rotateY(Math.PI / 2);
+    const shellMesh = new THREE.Mesh(shellGeo, tealShellMat);
+    shellMesh.position.x = -19;
+    shellGroup.add(shellMesh);
+
+    // Top brand plate
+    const badgeGeo = new THREE.PlaneGeometry(34, 12.75);
+    const topBadge = new THREE.Mesh(badgeGeo, brandMat);
+    topBadge.rotation.x = -Math.PI / 2;
+    topBadge.position.set(3, 5.43, 0);
+    shellGroup.add(topBadge);
+
+    // Bottom biometric thumbprint screen reader
+    const thumbBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(27.2, 0.35, 13.8),
+      new THREE.MeshStandardMaterial({ color: 0x0b1220, metalness: 0.75, roughness: 0.25 })
+    );
+    thumbBezel.position.set(2, -5.32, 0);
+    shellGroup.add(thumbBezel);
+
+    const thumbScreenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 13),
+      thumbScreenMat
+    );
+    thumbScreenMesh.rotation.x = Math.PI / 2;
+    thumbScreenMesh.position.set(2, -5.51, 0);
+    shellGroup.add(thumbScreenMesh);
+
+    const edges = new THREE.EdgesGeometry(shellGeo);
+    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.32
+    }));
+    line.position.copy(shellMesh.position);
+    shellGroup.add(line);
+    scene.add(shellGroup);
+
+    // ========== 2. REAR DIAL + 3-STAGE TELESCOPING SHAFT + LOCKING PIN ==========
+    const dialGroup = new THREE.Group();
+    dialGroup.position.x = -22;
+
+    const dialGeo = new THREE.ExtrudeGeometry(shellShape, {
+      depth: 5.5, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2
+    });
+    dialGeo.rotateY(Math.PI / 2);
+    const dialMesh = new THREE.Mesh(dialGeo, dialMat);
+    dialMesh.position.x = -2.75;
+    dialGroup.add(dialMesh);
+
+    const stage1Mat = camMat;
+    const stage2Mat = new THREE.MeshStandardMaterial({
+      color: 0xb45309, metalness: 0.88, roughness: 0.22
+    });
+    const stage3Mat = new THREE.MeshStandardMaterial({
+      color: 0xd97706, metalness: 0.88, roughness: 0.22
+    });
+
+    function createShaftStage(radius, mat) {
+      const geo = new THREE.CylinderGeometry(radius, radius, 1, 24);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.z = Math.PI / 2;
+      dialGroup.add(mesh);
+      return mesh;
+    }
+
+    const shaftStage1 = createShaftStage(1.55, stage1Mat); // 0° base diameter
+    const shaftStage2 = createShaftStage(1.25, stage2Mat); // 90° mid diameter
+    const shaftStage3 = createShaftStage(0.95, stage3Mat); // 180° deployed diameter
+    scene.add(dialGroup);
+
+    // Internal solenoid locking pin engaging rear dial when locked
+    const lockPinMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0x7f1d1d,
+      metalness: 0.85,
+      roughness: 0.2
+    });
+    const lockPin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 3.6, 16),
+      lockPinMat
+    );
+    lockPin.rotation.z = Math.PI / 2;
+    lockPin.position.set(-19.2, -3.2, 0);
+    scene.add(lockPin);
+
+    // Flat contact plate between shaft and PCB
+    const pusherPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 8.5, 14.5),
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        metalness: 0.6,
+        roughness: 0.35
+      })
+    );
+    pusherPlate.position.set(0, -0.8, 0);
+    scene.add(pusherPlate);
+
+    // ========== 3. USB SLED (PCB + components + micro-LiPo + USB-C) ==========
+    const sledGroup = new THREE.Group();
+
+    const pcbMesh = new THREE.Mesh(new THREE.BoxGeometry(27, 1.15, 15.2), pcbMat);
+    pcbMesh.position.set(1.5, -1.35, 0);
+    sledGroup.add(pcbMesh);
+
+    const copperLayer = new THREE.Mesh(new THREE.BoxGeometry(26.2, 0.08, 14.4), copperMat);
+    copperLayer.position.set(1.5, -1.95, 0);
+    sledGroup.add(copperLayer);
+
+    // Micro-LiPo pouch cell beneath PCB to power biometric screen & lock actuator
+    const lipoCell = new THREE.Mesh(
+      new THREE.BoxGeometry(14.5, 1.35, 11.2),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.3 })
+    );
+    lipoCell.position.set(-1.5, -2.75, 0);
+    sledGroup.add(lipoCell);
+
+    const nandBody = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.85, 10.5), chipBodyMat);
+    nandBody.position.set(-2.5, -0.55, 0);
+    sledGroup.add(nandBody);
+    const nandTop = new THREE.Mesh(new THREE.BoxGeometry(12.1, 0.12, 10.1), chipMat);
+    nandTop.position.set(-2.5, -0.08, 0);
+    sledGroup.add(nandTop);
+
+    const ctrlBody = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.75, 6.8), chipBodyMat);
+    ctrlBody.position.set(9.2, -0.6, 0);
+    sledGroup.add(ctrlBody);
+    const ctrlTop = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.1, 6.4), chipMat);
+    ctrlTop.position.set(9.2, -0.15, 0);
+    sledGroup.add(ctrlTop);
+
+    // small MLCCs
+    const mlccGeo = new THREE.BoxGeometry(1.6, 0.55, 0.9);
+    [-5.5, -3.8, 4.2, 6.0].forEach((x, i) => {
+      const cap = new THREE.Mesh(mlccGeo, new THREE.MeshStandardMaterial({
+        color: 0x1e293b, roughness: 0.4, metalness: 0.3
+      }));
+      cap.position.set(x, -0.7, i % 2 === 0 ? 5.8 : -5.8);
+      sledGroup.add(cap);
+    });
+
+    // USB-C assembly
+    function createStadiumShape(width, height) {
+      const s = new THREE.Shape();
+      const r = height / 2;
+      const straight = (width / 2) - r;
+      s.absarc(straight, 0, r, -Math.PI / 2, Math.PI / 2, false);
+      s.absarc(-straight, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+      s.closePath();
+      return s;
+    }
+
+    const usbAssembly = new THREE.Group();
+    usbAssembly.position.set(14.4, -0.9, 0);
+
+    const collarOuter = createStadiumShape(9.2, 3.2);
+    const collarGeo = new THREE.ExtrudeGeometry(collarOuter, {
+      depth: 3.0, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 3
+    });
+    collarGeo.rotateY(Math.PI / 2);
+    usbAssembly.add(new THREE.Mesh(collarGeo, usbCollarMat));
+
+    const shellOuter = createStadiumShape(8.25, 2.4);
+    const shellInnerHole = createStadiumShape(7.65, 1.8);
+    shellOuter.holes.push(shellInnerHole);
+    const usbShieldGeo = new THREE.ExtrudeGeometry(shellOuter, {
+      depth: 7.3, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.07, bevelSegments: 3
+    });
+    usbShieldGeo.rotateY(Math.PI / 2);
+    const usbShieldMesh = new THREE.Mesh(usbShieldGeo, usbSteelMat);
+    usbShieldMesh.position.x = 3.0;
+    usbAssembly.add(usbShieldMesh);
+
+    const tongueMesh = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.5, 6.0), usbTongueMat);
+    tongueMesh.position.set(6.6, 0, 0);
+    usbAssembly.add(tongueMesh);
+
+    const pinGeo = new THREE.BoxGeometry(5.5, 0.07, 0.2);
+    for (let i = 0; i < 12; i++) {
+      const z = -2.55 + i * 0.46;
+      const topPin = new THREE.Mesh(pinGeo, goldPinMat);
+      topPin.position.set(6.8, 0.29, z);
+      usbAssembly.add(topPin);
+      const botPin = new THREE.Mesh(pinGeo, goldPinMat);
+      botPin.position.set(6.8, -0.29, z);
+      usbAssembly.add(botPin);
+    }
+
+    const dimpleGeo = new THREE.BoxGeometry(1.0, 0.07, 0.65);
+    [-1.7, 1.7].forEach(z => {
+      const topD = new THREE.Mesh(dimpleGeo, usbCollarMat);
+      topD.position.set(7.3, 1.18, z);
+      usbAssembly.add(topD);
+      const botD = new THREE.Mesh(dimpleGeo, usbCollarMat);
+      botD.position.set(7.3, -1.18, z);
+      usbAssembly.add(botD);
+    });
+
+    sledGroup.add(usbAssembly);
+    scene.add(sledGroup);
+
+    // ========== 4. SLIDING ROOF PANEL + HINGED LID ==========
+    const panelGroup = new THREE.Group();
+    const lidPivot = new THREE.Group();
+
+    const roofPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(19, 0.65, 16.0),
+      panelMat
+    );
+    panelGroup.add(roofPanel);
+
+    const panelLipGeo = new THREE.BoxGeometry(17.5, 0.3, 0.45);
+    [-7.85, 7.85].forEach(z => {
+      const lip = new THREE.Mesh(panelLipGeo, panelMat);
+      lip.position.set(0, -0.38, z);
+      panelGroup.add(lip);
+    });
+
+    lidPivot.position.set(9.5, -0.32, 0);
+    panelGroup.add(lidPivot);
+
+    const lid = new THREE.Mesh(
+      new THREE.BoxGeometry(8.2, 0.78, 15.4),
+      lidMat
+    );
+    lid.position.set(4.1, 0, 0);
+    lidPivot.add(lid);
+
+    const knuckleGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.1, 12);
+    [-5.5, 0, 5.5].forEach(z => {
+      const knuckle = new THREE.Mesh(knuckleGeo, new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, metalness: 0.8, roughness: 0.25
+      }));
+      knuckle.rotation.x = Math.PI / 2;
+      knuckle.position.set(0, 0, z);
+      lidPivot.add(knuckle);
+    });
+
+    panelGroup.position.set(5.4, 3.55, 0);
+    scene.add(panelGroup);
+
+    // Guide channels
+    const channelGeo = new THREE.BoxGeometry(42, 0.48, 0.65);
+    [-8.4, 8.4].forEach(z => {
+      const ch = new THREE.Mesh(channelGeo, railMat);
+      ch.position.set(4, 3.25, z);
+      scene.add(ch);
+    });
+
+    // ========== KINEMATICS + BIOMETRIC LOCK ==========
+    const slider = document.getElementById('twistSlider');
+    const readout = document.getElementById('angleReadout');
+    const btnScanThumb = document.getElementById('btnScanThumb');
+
+    let isDialLocked = true;
+    let isScanning = false;
+    let viewingBottom = false;
+
+    function setDialLockState(locked) {
+      isDialLocked = locked;
+      slider.disabled = locked;
+      lockPin.position.x = locked ? -19.2 : -16.8;
+      lockPinMat.color.setHex(locked ? 0xef4444 : 0x10b981);
+      lockPinMat.emissive.setHex(locked ? 0x7f1d1d : 0x064e3b);
+      readout.classList.toggle('unlocked', !locked);
+      btnScanThumb.classList.toggle('verified', !locked);
+      btnScanThumb.textContent = locked ? 'Scan Thumbprint' : 'Thumbprint Verified';
+    }
+
+    function triggerThumbScan(onComplete) {
+      if (isScanning) return;
+      if (!isDialLocked) {
+        if (onComplete) onComplete();
+        return;
+      }
+
+      isScanning = true;
+      biometricState = 'SCANNING';
+      scanProgress = 0;
+      btnScanThumb.textContent = 'Scanning Print...';
+      drawThumbScreen();
+
+      // Flip camera to bottom view so the line swipe across the thumbprint is visible
+      if (!viewingBottom) {
+        viewingBottom = true;
+        camera.position.set(34, -44, 46);
+        controls.target.set(0, 0, 0);
+        controls.update();
+      }
+
+      const duration = 900;
+      const startTime = performance.now();
+
+      function scanStep(now) {
+        const p = Math.min((now - startTime) / duration, 1);
+        scanProgress = p;
+        drawThumbScreen();
+
+        if (p < 1) {
+          requestAnimationFrame(scanStep);
+        } else {
+          isScanning = false;
+          biometricState = 'UNLOCKED';
+          setDialLockState(false);
+          drawThumbScreen();
+          updateKinematics(Number(slider.value));
+          if (onComplete) onComplete();
+        }
+      }
+
+      requestAnimationFrame(scanStep);
+    }
+
+    function updateKinematics(deg) {
+      if (isDialLocked && deg > 0) {
+        deg = 0;
+        slider.value = 0;
+      }
+
+      const t = deg / 180;
+      const rad = THREE.MathUtils.degToRad(deg);
+
+      // Dial
+      dialGroup.rotation.x = rad;
+
+      // USB sled
+      const sledX = t * 10.2;
+      sledGroup.position.x = sledX;
+
+      // Pusher plate against the rear of the PCB
+      pusherPlate.position.x = sledX - 12.6;
+      pusherPlate.position.y = -0.8;
+
+      // Total reach from dial (x = -22) to pusher plate
+      const totalReach = Math.max(6, (pusherPlate.position.x + 22) - 1.5);
+
+      // Fixed length for Stage 1 (base) and Stage 2 (mid) so each next stage steps out of the previous
+      const len1 = Math.min(totalReach, 7.9);
+      const len2 = deg > 45 ? Math.min(Math.max(0, totalReach - len1), 6.8) : 0;
+      const len3 = deg > 135 ? Math.max(0, totalReach - len1 - len2) : 0;
+
+      // Stage 1 (always visible from 0° onward)
+      shaftStage1.scale.set(1, len1, 1);
+      shaftStage1.position.x = len1 / 2;
+
+      // Stage 2 (kicks in past 45° / 90° Mid)
+      shaftStage2.visible = len2 > 0.05;
+      shaftStage2.scale.set(1, Math.max(0.01, len2), 1);
+      shaftStage2.position.x = len1 + (len2 / 2);
+
+      // Stage 3 (kicks in past 135° / 180° Deployed)
+      shaftStage3.visible = len3 > 0.05;
+      shaftStage3.scale.set(1, Math.max(0.01, len3), 1);
+      shaftStage3.position.x = len1 + len2 + (len3 / 2);
+
+      // Panel travel
+      panelGroup.position.x = 4 + (1 - t) * 11.5;
+
+      // Lid flip
+      let foldAmount = 0;
+      if (t < 0.45) {
+        foldAmount = 1 - (t / 0.45);
+        foldAmount = Math.pow(foldAmount, 1.1);
+      }
+
+      const lidAngle = foldAmount * THREE.MathUtils.degToRad(90);
+      lidPivot.rotation.z = -lidAngle;
+
+      let stateLabel = 'TRANSIT';
+      if (isDialLocked) stateLabel = 'LOCKED';
+      else if (deg === 0) stateLabel = 'CLOSED / UNLOCKED';
+      else if (deg === 90) stateLabel = 'MID';
+      else if (deg === 180) stateLabel = 'DEPLOYED';
+      readout.textContent = `${deg}° (${stateLabel})`;
+    }
+
+    slider.addEventListener('input', (e) => updateKinematics(Number(e.target.value)));
+
+    function animateTo(targetDeg) {
+      if (isDialLocked && targetDeg > 0) {
+        if (!viewingBottom) {
+          viewingBottom = true;
+          camera.position.set(34, -44, 46);
+          controls.target.set(0, 0, 0);
+          controls.update();
+        }
+        return;
+      }
+
+      const startDeg = Number(slider.value);
+      const duration = 350;
+      const startTime = performance.now();
+      function step(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(startDeg + (targetDeg - startDeg) * eased);
+        slider.value = current;
+        updateKinematics(current);
+
+        // Auto-relock once returned to 0° Closed
+        if (progress === 1 && targetDeg === 0 && !isDialLocked) {
+          biometricState = 'LOCKED';
+          setDialLockState(true);
+          drawThumbScreen();
+          updateKinematics(0);
+        }
+
+        if (progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    btnScanThumb.addEventListener('click', () => triggerThumbScan());
+
+    // Clicking directly on the 3D bottom thumbprint screen also triggers a scan
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(thumbScreenMesh);
+      if (hits.length > 0) {
+        triggerThumbScan();
+      }
+    });
+
+    document.getElementById('btnPreset0').addEventListener('click', () => animateTo(0));
+    document.getElementById('btnPreset90').addEventListener('click', () => animateTo(90));
+    document.getElementById('btnPreset180').addEventListener('click', () => animateTo(180));
+
+    document.getElementById('btnFlip').addEventListener('click', () => {
+      viewingBottom = !viewingBottom;
+      camera.position.set(42, viewingBottom ? -46 : 46, 56);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+
+    let xrayOn = true;
+    const btnXray = document.getElementById('btnXray');
+    btnXray.addEventListener('click', () => {
+      xrayOn = !xrayOn;
+      tealShellMat.opacity = xrayOn ? 0.35 : 1.0;
+      tealShellMat.depthWrite = !xrayOn;
+      btnXray.textContent = `X-Ray Shell: ${xrayOn ? 'ON' : 'OFF'}`;
+      btnXray.classList.toggle('active', xrayOn);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    setDialLockState(true);
+    updateKinematics(0);
+    animate();
+  </script>
+</body>
+</html>
