@@ -8,7 +8,7 @@ DTSIM is a forensic software overlay for sites that already run separate video a
 
 > **Honest labels.** Everything shown below runs on **simulated data** and is labelled that way on screen. The hardware (the DIT) is a **concept**, not a product. Connectors have been tested only against pretend servers written from the vendors' public documents; no real site has been connected yet. DTSIM makes no chain-of-custody claim.
 
-<!-- ADD when the post is live: [▶ Watch the v5.0 walkthrough (1 min 48 s)](LINKEDIN-OR-VIDEO-URL) -->
+[▶ Watch the v5.0 walkthrough (1 min 48 s)](https://www.linkedin.com/posts/uxinopsintel_securityoperations-physicalsecurity-accesscontrol-activity-7535479292080828416-NUSS)
 
 ---
 
